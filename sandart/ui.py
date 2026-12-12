@@ -134,6 +134,7 @@ class App:
         self._cards: list[dict] = []
         self.busy = False
         self.connected = False
+        self._outline_busy = False
 
         root.title(f"{APP_NAME} v{__version__}")
         root.configure(bg=BG)
@@ -727,6 +728,31 @@ class App:
             self._preview_cache[k] = v
         self.draw_preview()
 
+    def _ensure_outline(self) -> None:
+        """'윤곽선'을 보려는데 아직 없으면 뒤에서 만들어 둔다."""
+        if "outline" in self._preview_cache or self._outline_busy:
+            return
+        src = self.current_source if (self.current_source and Path(self.current_source).exists()) else ""
+        fin = self._preview_cache.get("final")
+        if not src and fin is None:
+            return
+        self._outline_busy = True
+        size = self.project.size()
+        preset_key = self._selected_preset_key()
+        self.preview_note.configure(text="1단계 윤곽선을 만드는 중…")
+
+        def work():
+            try:
+                base = Image.open(src) if src else fin
+                img = se.sand_image(base, size, preset_key, "outline")
+                self.queue.put(("preview", {"outline": img}))
+            except Exception:
+                pass
+            finally:
+                self._outline_busy = False
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _on_preview_mode(self) -> None:
         self.preview_mode = self.settings.get("general", "preview_mode") or "final"
         self.preview_mode = self.mode_preview.get()
@@ -738,6 +764,8 @@ class App:
         w = max(c.winfo_width(), 200)
         h = max(c.winfo_height(), 200)
         mode = self.mode_preview.get()
+        if mode in ("outline", "compare"):
+            self._ensure_outline()
         img: Image.Image | None = None
         note = ""
         if mode == "compare":
@@ -761,7 +789,7 @@ class App:
                 fin = self._preview_cache.get("final")
                 if fin is not None:
                     img = se.cover_crop(fin, (w, h))
-                    note = "윤곽선을 아직 만들지 않았습니다"
+                    note = "윤곽선을 만드는 중…" if self._outline_busy else "윤곽선이 없어 완성 그림을 보여 줍니다"
         elif mode == "source":
             src = self._preview_cache.get("source")
             if src is not None:
