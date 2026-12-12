@@ -100,3 +100,16 @@ def test_caption_on_image_keeps_size():
     assert out.size == im.size
     arr = np.asarray(out)
     assert arr.max() > 180
+
+
+def test_project_motion_and_audio_round_trip(tmp_path: Path):
+    img = tmp_path / "m.png"
+    Image.new("RGB", (20, 20), "black").save(img)
+    p = Project(title="감성", motion="pan_left", normalize_audio=False)
+    p.add(Scene(image=str(img)))
+    back = Project.from_dict(p.to_dict())
+    assert back.motion == "pan_left"
+    assert back.normalize_audio is False
+    bad = Project.from_dict({"motion": "이상한값", "scenes": []})
+    assert bad.motion == "none"
+    assert bad.normalize_audio is True

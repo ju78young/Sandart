@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 
-from .reveal import DEFAULT_EFFECT, EFFECTS
+from .reveal import DEFAULT_EFFECT, DEFAULT_MOTION, EFFECTS, MOTIONS
 
 RATIOS = {"9:16": (1080, 1920), "16:9": (1920, 1080)}
 DEFAULT_RATIO = "9:16"
@@ -67,6 +67,8 @@ class Project:
     fade_in: float = 2.0
     fade_out: float = 3.0
     bgm_volume: float = 1.0
+    motion: str = DEFAULT_MOTION      # 은은한 줌·패닝(없음 / zoom_in / zoom_out / pan_left / pan_right)
+    normalize_audio: bool = True      # BGM 음량 평준화(loudnorm)
     scenes: list[Scene] = field(default_factory=list)
     path: str = ""
 
@@ -125,12 +127,16 @@ class Project:
             fade_in=float(d.get("fade_in", 2.0)),
             fade_out=float(d.get("fade_out", 3.0)),
             bgm_volume=float(d.get("bgm_volume", 1.0)),
+            motion=str(d.get("motion", DEFAULT_MOTION)),
+            normalize_audio=bool(d.get("normalize_audio", True)),
             scenes=scenes,
         )
         if p.ratio not in RATIOS:
             p.ratio = DEFAULT_RATIO
         if p.fps not in (24, 25, 30):
             p.fps = 30
+        if p.motion not in MOTIONS:
+            p.motion = DEFAULT_MOTION
         return p
 
     def save(self, path: str | Path) -> str:

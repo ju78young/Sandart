@@ -9,4 +9,4 @@ git mv tools/github-workflows/build-mac-dmg.yml .github/workflows/build-mac-dmg.
 git commit -m "macOS .dmg 빌드 워크플로 추가" && git push
 ```
 
-태그(`v1.0.0`)를 밀면 macos-15(arm64) 러너에서 `.app`+`.dmg` 를 만들어 Release 에 올립니다.
+태그(`v1.1.0`)를 밀면 macos-15(arm64) 러너에서 `.app`+`.dmg` 를 만들어 Release 에 올립니다.

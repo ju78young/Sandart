@@ -4,7 +4,7 @@
 Copyright (c) 2026 ju78young — MIT License
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 APP_NAME = "샌드아트 스튜디오"
 APP_NAME_EN = "SandArt Studio"
 REPO = "ju78young/Sandart"

@@ -65,6 +65,17 @@ DEFAULTS = {
         "steps": "24",
         "cfg": "5.5",
         "strength": "0.55",
+        # v1.1.0 — 작업 모델·해상도 프리셋·샘플러·LoRA·자동 설정
+        "model": "",
+        "resolution": "auto",
+        "sampler": "",
+        "auto_model_settings": "1",
+        "lora": "",
+        "lora_weight": "0.8",
+        "models_cache": "",
+        "loras_cache": "",
+        "prompt_style": "classic",
+        "prompt_triggers": "0",
     },
     "project": {
         "ratio": "9:16",
@@ -74,6 +85,9 @@ DEFAULTS = {
         "fade_out": "3.0",
         "bgm_volume": "1.0",
         "filename": "샌드아트",
+        # v1.1.0 — 은은한 줌/패닝 모션, 음악 음량 평준화
+        "motion": "none",
+        "normalize_audio": "1",
     },
     "sand": {
         "preset": "portrait",

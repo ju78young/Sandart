@@ -3,14 +3,14 @@
 #
 #   Finder 에서 이 파일을 두 번 누르면 됩니다. (macOS · Apple Silicon)
 #   만드는 데 3~8분쯤 걸리고, 끝나면 바탕화면에
-#   SandArt-Studio-1.0.0-macOS-arm64.dmg 가 생깁니다.
+#   SandArt-Studio-1.1.0-macOS-arm64.dmg 가 생깁니다.
 #
 # 준비물: Xcode 명령줄 도구(xcode-select --install) · 인터넷 연결
 
 set -u
 cd "$(dirname "$0")" || exit 1
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 FFMPEG_TAG="b6.1.1"
 LOG="mac_build.log"
 say() { printf "\n▶ %s\n" "$1"; }

@@ -33,6 +33,16 @@ EFFECT_HELP = {
 }
 DEFAULT_EFFECT = "reveal"
 
+#: 은은한 화면 움직임(모든 효과 위에 얹는다) — 정지 그림에 생기를 주는 용도
+MOTIONS = {
+    "none": "없음",
+    "zoom_in": "천천히 줌인",
+    "zoom_out": "천천히 줌아웃",
+    "pan_left": "왼쪽으로 패닝",
+    "pan_right": "오른쪽으로 패닝",
+}
+DEFAULT_MOTION = "none"
+
 
 def _ease(p: float) -> float:
     """0~1 부드러운 가속·감속."""
@@ -74,6 +84,7 @@ class SceneFrames:
     seed: int = 7
     subtitle: Image.Image | None = None      # 캔버스 크기 RGBA 자막
     fade: float = 0.0                        # 장면 처음/끝 페이드(초)
+    motion: str = DEFAULT_MOTION             # 없음 / 줌인·줌아웃 / 패닝
 
     def __post_init__(self) -> None:
         w, h = self.size
@@ -160,10 +171,36 @@ class SceneFrames:
             img = self._frame_sand(p)
         else:
             img = self._frame_reveal(p)
+        img = self._apply_motion(img, p)
         img = self._apply_fade(img, p)
         if self.subtitle is not None:
             img = self._apply_subtitle(img, p)
         return img
+
+    def _apply_motion(self, img: Image.Image, p: float) -> Image.Image:
+        """은은한 줌·패닝 — 자막을 얹기 전에 화면만 살짝 움직인다."""
+        m = self.motion or DEFAULT_MOTION
+        if m == "none" or m not in MOTIONS:
+            return img
+        w, h = self.size
+        e = _ease(p)
+        zoom = 0.06
+        if m == "zoom_in":
+            s = 1.0 - zoom * e
+        elif m == "zoom_out":
+            s = 1.0 - zoom * (1.0 - e)
+        else:
+            s = 1.0 - zoom
+        cw, ch = max(2, int(round(w * s))), max(2, int(round(h * s)))
+        if m == "pan_left":
+            frac = 1.0 - e          # 화면이 왼쪽으로 흘러간다
+        elif m == "pan_right":
+            frac = e
+        else:
+            frac = 0.5
+        x = int(round((w - cw) * frac))
+        y = int(round((h - ch) * 0.5))
+        return img.crop((x, y, x + cw, y + ch)).resize((w, h), Image.BILINEAR)
 
     def _apply_fade(self, img: Image.Image, p: float) -> Image.Image:
         if self.fade <= 0 or self.duration <= 0:

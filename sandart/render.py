@@ -98,7 +98,7 @@ def _render_image_clip(scene: Scene, project: Project, out: Path, size: tuple[in
     sf = SceneFrames(size=size, fps=fps, duration=max(0.5, float(scene.duration)),
                      effect=scene.effect, target=target, source=source,
                      preset=scene.preset or "portrait", subtitle=sub,
-                     fade=0.0)
+                     fade=0.0, motion=project.motion)
     n = sf.count()
     cmd = [ff, "-y", "-hide_banner", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
@@ -124,6 +124,22 @@ def _render_image_clip(scene: Scene, project: Project, out: Path, size: tuple[in
     return out
 
 
+def _video_motion_filter(motion: str, w: int, h: int, fps: int, dur: float) -> str:
+    """비디오 클립에 은은한 줌·패닝을 거는 FFmpeg 필터(없으면 빈 문자열)."""
+    if not motion or motion == "none":
+        return ""
+    n = max(2, int(round(dur * fps)))
+    if motion in ("zoom_in", "zoom_out"):
+        z = f"1+0.06*on/{n}" if motion == "zoom_in" else f"1.06-0.06*on/{n}"
+        return (f"scale={w * 2}:{h * 2}:flags=bicubic,"
+                f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                f"d=1:s={w}x{h}:fps={fps}")
+    sw, sh = int(w * 1.06) // 2 * 2, int(h * 1.06) // 2 * 2
+    expr = ("(iw-ow)*(1-t/{d:.3f})" if motion == "pan_left" else "(iw-ow)*(t/{d:.3f})").format(d=dur)
+    return (f"scale={sw}:{sh}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}:x='{expr}':y='(ih-oh)/2'")
+
+
 def _render_video_clip(scene: Scene, project: Project, out: Path, size: tuple[int, int],
                        progress: Progress, base_p: float, span: float) -> Path:
     ff = config.find_tool("ffmpeg")
@@ -131,13 +147,22 @@ def _render_video_clip(scene: Scene, project: Project, out: Path, size: tuple[in
     fps = max(1, int(project.fps))
     dur = max(0.5, float(scene.duration))
     progress(base_p, "동영상 클립을 맞추는 중")
-    vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-          f"crop={w}:{h},setsar=1,fps={fps}")
-    cmd = [ff, "-y", "-hide_banner", "-loglevel", "error",
-           "-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(scene.image),
-           "-an", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-           "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
-    res = _run(cmd)
+    base_vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,"
+               f"crop={w}:{h},setsar=1,fps={fps}")
+    motion_vf = _video_motion_filter(project.motion, w, h, fps, dur)
+
+    def _encode(vf: str, target: Path) -> subprocess.CompletedProcess:
+        cmd = [ff, "-y", "-hide_banner", "-loglevel", "error",
+               "-stream_loop", "-1", "-t", f"{dur:.3f}", "-i", str(scene.image),
+               "-an", "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+               "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target)]
+        return _run(cmd)
+
+    vf = f"{base_vf},{motion_vf}" if motion_vf else base_vf
+    res = _encode(vf, out)
+    if (res.returncode != 0 or not out.exists()) and motion_vf:
+        # 이 FFmpeg 판이 모션 필터를 모를 수 있다 — 모션 없이 한 번 더
+        res = _encode(base_vf, out)
     if res.returncode != 0 or not out.exists():
         raise RenderError("동영상 클립을 쓰지 못했습니다.\n" + _err(res))
 
@@ -204,26 +229,53 @@ def _concat_plain(clips: list[Path], out: Path, temp: Path) -> bool:
 
 
 # ------------------------------------------------------------------- 음악 얹기
-def _add_bgm(video: Path, out: Path, bgm: str, total: float, project: Project) -> bool:
-    ff = config.find_tool("ffmpeg")
-    if not bgm or not Path(bgm).exists():
-        return False
+#: 음량 평준화 방식 — 앞에서부터 시도하고, 안 되면 다음으로 넘어간다.
+#:  loudnorm : EBU R128 기준(-16 LUFS)으로 맞춘다(방송·유튜브에 가장 안전)
+#:  dynaudnorm: 피크만 부드럽게 다듬는다(오래된 FFmpeg 에서도 거의 된다)
+#:  plain    : 예전과 같은 단순 믹스
+AUDIO_MODES = ("loudnorm", "dynaudnorm", "plain")
+
+
+def _audio_chain(total: float, project: Project, mode: str) -> str:
+    vol = max(0.0, min(2.0, float(project.bgm_volume)))
     fi = max(0.0, float(project.fade_in))
     fo = max(0.0, float(project.fade_out))
     out_at = max(0.0, total - fo)
-    vol = max(0.0, min(2.0, float(project.bgm_volume)))
-    af = [f"atrim=0:{total:.3f}", f"volume={vol:.2f}"]
+    af = [f"atrim=0:{total:.3f}"]
+    if mode == "loudnorm":
+        # I=-16 LUFS, 트루피크 -1.5 dBTP — 유튜브·방송 권장 범위
+        af.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+        af.append("aresample=48000")
+    elif mode == "dynaudnorm":
+        af.append("dynaudnorm=f=250:g=15:p=0.9")
+    af.append(f"volume={vol:.2f}")
     if fi > 0:
         af.append(f"afade=t=in:st=0:d={min(fi, total / 2):.2f}")
     if fo > 0:
         af.append(f"afade=t=out:st={out_at:.3f}:d={min(fo, total / 2):.2f}")
-    cmd = [ff, "-y", "-hide_banner", "-loglevel", "error",
-           "-i", str(video), "-stream_loop", "-1", "-i", str(bgm),
-           "-filter_complex", f"[1:a]{','.join(af)}[a]",
-           "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-           "-shortest", "-movflags", "+faststart", str(out)]
-    res = _run(cmd)
-    return res.returncode == 0 and out.exists()
+    return ",".join(af)
+
+
+def _add_bgm(video: Path, out: Path, bgm: str, total: float, project: Project) -> str:
+    """음악을 얹는다. 성공하면 쓴 방식('loudnorm' 등)을, 실패하면 '' 을 돌려준다."""
+    ff = config.find_tool("ffmpeg")
+    if not bgm or not Path(bgm).exists():
+        return ""
+    modes = AUDIO_MODES if getattr(project, "normalize_audio", True) else ("plain",)
+    for mode in modes:
+        cmd = [ff, "-y", "-hide_banner", "-loglevel", "error",
+               "-i", str(video), "-stream_loop", "-1", "-i", str(bgm),
+               "-filter_complex", f"[1:a]{_audio_chain(total, project, mode)}[a]",
+               "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+               "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)]
+        res = _run(cmd)
+        if res.returncode == 0 and out.exists():
+            return mode
+        try:
+            out.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return ""
 
 
 def _silent_audio(video: Path, out: Path, total: float) -> bool:
@@ -287,9 +339,10 @@ def render_project(project: Project, out_path: str | Path, progress: Progress | 
             raise RenderError("장면을 이어 붙이지 못했습니다.")
 
         total = float(ffprobe_info(joined).get("duration") or (sum(durs) - cross * (len(clips) - 1)))
-        progress(0.90, "음악을 얹는 중")
+        progress(0.90, "음악을 얹는 중" + (" (음량 평준화)" if getattr(project, "normalize_audio", True) else ""))
         mixed = temp / "mixed.mp4"
-        used_bgm = _add_bgm(joined, mixed, project.bgm, total, project)
+        audio_mode = _add_bgm(joined, mixed, project.bgm, total, project)
+        used_bgm = bool(audio_mode)
         if not used_bgm:
             silent = temp / "silent.mp4"
             if _silent_audio(joined, silent, total):
@@ -305,6 +358,8 @@ def render_project(project: Project, out_path: str | Path, progress: Progress | 
             "ok": True,
             "scenes": len(scenes),
             "bgm": bool(used_bgm),
+            "audio_mode": audio_mode or "",
+            "motion": getattr(project, "motion", "none"),
             "requested_total": sum(durs),
             "cross_fade": cross,
         })

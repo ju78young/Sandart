@@ -90,3 +90,58 @@ def test_ffprobe_reads_own_output(tmp_path: Path):
     info = render.ffprobe_info(out)
     assert info["fps"].startswith("12")
     assert info["duration"] > 0.3
+
+
+# ------------------------------------------------ v1.1.0 — 모션·음량 평준화
+def test_audio_chain_modes():
+    p = Project(title="x", bgm_volume=0.8, fade_in=0.5, fade_out=0.5)
+    loud = render._audio_chain(10.0, p, "loudnorm")
+    assert "loudnorm=I=-16" in loud and "aresample=48000" in loud
+    assert "volume=0.80" in loud and "afade=t=in" in loud and "afade=t=out" in loud
+    dyn = render._audio_chain(10.0, p, "dynaudnorm")
+    assert "dynaudnorm" in dyn and "loudnorm" not in dyn
+    plain = render._audio_chain(10.0, p, "plain")
+    assert "loudnorm" not in plain and "dynaudnorm" not in plain
+
+
+def test_video_motion_filter():
+    assert render._video_motion_filter("none", 320, 180, 12, 2.0) == ""
+    zoom = render._video_motion_filter("zoom_in", 320, 180, 12, 2.0)
+    assert "zoompan" in zoom and "s=320x180" in zoom
+    pan = render._video_motion_filter("pan_left", 320, 180, 12, 2.0)
+    assert "crop=320:180" in pan and "iw-ow" in pan
+
+
+def test_render_with_motion_and_loudnorm(tmp_path: Path):
+    img = _scene_image(tmp_path, "m.png")
+    bgm = tmp_path / "bgm2.m4a"
+    import subprocess
+
+    subprocess.run([config.find_tool("ffmpeg"), "-y", "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "sine=frequency=330:duration=6", str(bgm)], check=True)
+    p = Project(title="모션", ratio="9:16", fps=12, bgm=str(bgm), fade_in=0.3, fade_out=0.3,
+                motion="zoom_in", normalize_audio=True)
+    p.add(Scene(image=img, effect="reveal", duration=1.0, subtitle="천천히 줌"))
+    p.add(Scene(image=img, effect="sand", duration=1.0, subtitle="두 번째"))
+    out = tmp_path / "motion.mp4"
+    info = render.render_project(p, out, cross_fade=0.3)
+    assert out.exists() and info["ok"]
+    assert info["motion"] == "zoom_in"
+    assert info["audio_mode"] == "loudnorm", info.get("audio_mode")
+    assert info["bgm"] and info["has_audio"]
+
+
+def test_render_motion_on_video_clip(tmp_path: Path):
+    img = _scene_image(tmp_path, "v.png")
+    p1 = Project(title="clip", ratio="16:9", fps=12)
+    p1.add(Scene(image=img, effect="zoom", duration=0.8))
+    clip = tmp_path / "vclip.mp4"
+    render.render_project(p1, clip)
+
+    p2 = Project(title="pan", ratio="16:9", fps=12, motion="pan_right", normalize_audio=False)
+    p2.add(Scene(kind="video", image=str(clip), effect="zoom", duration=0.8, subtitle="패닝"))
+    out = tmp_path / "pan.mp4"
+    info = render.render_project(p2, out)
+    assert out.exists() and info["ok"]
+    assert info["motion"] == "pan_right"
+    assert info["duration"] > 0.5

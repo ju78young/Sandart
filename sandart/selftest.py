@@ -72,6 +72,21 @@ def run(path: str) -> int:
             info["sand_engine"] = out.size == (120, 160)
         except Exception as e:
             info["sand_engine"] = f"실패: {e}"
+
+        # v1.1.0 — 추천 프롬프트 · 템플릿 · LoRA · 설명서가 꾸러미 안에 들어왔는지
+        try:
+            from . import loras, manual, prompts, templates
+
+            info["prompts"] = prompts.count()
+            info["i2v_prompts"] = len(prompts.i2v_ideas())
+            info["lora_catalog"] = len(loras.catalog())
+            info["manual_tabs"] = len(manual.tab_titles())
+            tpls = templates.templates()
+            info["templates"] = len(tpls)
+            art = templates.artwork("sea_sunset", (48, 64))
+            info["template_art"] = art.size == (48, 64)
+        except Exception as e:
+            info["modules"] = f"실패: {e}"
     except Exception as e:                     # 어떤 경우에도 결과를 남긴다
         info["error"] = f"{type(e).__name__}: {e}"
 
