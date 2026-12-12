@@ -150,6 +150,7 @@ class App:
         self._loras: list[str] = self._split_cache("loras_cache")
         self._samplers: list[str] = []
         self._template_busy = False
+        self._pending_scene: int | None = None
 
         root.title(f"{APP_NAME} v{__version__}")
         root.configure(bg=BG)
@@ -487,6 +488,8 @@ class App:
         # ── 맨 아래: 영상 만들기 (창이 작아져도 항상 보이게 먼저 자리잡는다)
         bottom = ttk.Frame(parent, style="Panel.TFrame")
         bottom.pack(side="bottom", fill="x", padx=12, pady=(4, 10))
+        ttk.Button(bottom, text="✍ 이 장면을 글로 다시 만들기", style="Small.TButton",
+                   command=self.regenerate_scene).pack(fill="x", pady=(0, 6))
         ttk.Button(bottom, text="🎬 샌드아트 영상 만들기", style="Big.TButton",
                    command=self.make_video).pack(fill="x")
         self.render_bar = ttk.Progressbar(bottom, mode="determinate", maximum=100)
@@ -983,6 +986,26 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def regenerate_scene(self) -> None:
+        """고른 장면의 추천 프롬프트로 [글로 만들기] 를 열어 그 장면만 새로 그린다."""
+        sc = self.selected_scene()
+        if sc is None:
+            messagebox.showinfo("장면을 고르세요",
+                                "스토리보드에서 바꿀 장면 카드를 먼저 눌러 주세요.", parent=self.root)
+            return
+        if self.busy:
+            return
+        if self.mode_var.get() != "ai":
+            self.mode_var.set("ai")
+        dlg = MakeFromTextDialog(self, self.root, initial_prompt=sc.name or "",
+                                 title="✍ 이 장면 다시 만들기")
+        self.root.wait_window(dlg.win)
+        req = dlg.result
+        if not req or not req.get("prompt"):
+            return
+        self._pending_scene = self.selected
+        self._start_txt2img(req)
+
     def _match_canvas(self, img: Image.Image, size: tuple[int, int]) -> Image.Image:
         return se.cover_crop(img, size)
 
@@ -997,6 +1020,20 @@ class App:
         self.busy = False
         self.make_bar.configure(value=100)
         self.current_image = path
+        idx = getattr(self, "_pending_scene", None)
+        if idx is not None:
+            self._pending_scene = None
+            if 0 <= idx < len(self.project.scenes):
+                self.project.scenes[idx].image = path
+                if src:
+                    self.project.scenes[idx].source = src
+                self._thumbs.clear()
+                self.selected = idx
+                self.refresh_cards()
+                self.load_scene_preview()
+                self.make_note.configure(text="장면 그림을 새로 그렸습니다 — 미리보기에서 확인하세요.")
+                self.order_hint.configure(text="장면 그림을 바꿨습니다. 자막·효과·길이는 그대로입니다.")
+                return
         try:
             final = Image.open(path).convert("RGB")
         except Exception:
@@ -1664,12 +1701,19 @@ class _Dialog:
 class MakeFromTextDialog(_Dialog):
     """글 설명 + 추천 프롬프트 + 모델/스타일/LoRA 로 모래 그림 만들기."""
 
-    def __init__(self, app: "App", master: tk.Misc):
-        super().__init__(app, master, f"✍ 글로 만들기 — {APP_NAME}", "1100x780")
+    def __init__(self, app: "App", master: tk.Misc, initial_prompt: str = "",
+                 title: str = "✍ 글로 만들기"):
+        super().__init__(app, master, f"{title} — {APP_NAME}", "1100x780")
         self.idea = None
+        self.initial_prompt = initial_prompt or ""
         self._build()
         self._fill_categories()
         self._select_category(0)
+        if self.initial_prompt:
+            self.title_label.configure(text="이 장면의 추천 프롬프트")
+            self.desc_label.configure(text="템플릿이 넣어 둔 문장입니다. 그대로 만들거나 고쳐서 만드세요.")
+            self.prompt_text.delete("1.0", "end")
+            self.prompt_text.insert("1.0", self.initial_prompt)
 
     # ------------------------------------------------------------ 화면
     def _build(self) -> None:
