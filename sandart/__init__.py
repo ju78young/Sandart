@@ -7,7 +7,7 @@ Copyright (c) 2026 ju78young — MIT License
 __version__ = "1.0.0"
 APP_NAME = "샌드아트 스튜디오"
 APP_NAME_EN = "SandArt Studio"
-REPO = "ju78young/SandArt-Studio"
+REPO = "ju78young/Sandart"
 DONATE_URL = "https://buymeacoffee.com/ju78young"
 
 __all__ = ["__version__", "APP_NAME", "APP_NAME_EN", "REPO", "DONATE_URL"]

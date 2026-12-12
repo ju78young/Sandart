@@ -82,7 +82,7 @@ MP4 영상으로 완성합니다. 인터넷이나 AI가 없어도 앱 안의 변
 ## 🛠 직접 빌드하기 (개발자용)
 
 ```bash
-git clone https://github.com/ju78young/SandArt-Studio.git
+git clone https://github.com/ju78young/Sandart.git
 cd SandArt-Studio
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
