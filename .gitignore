@@ -1,0 +1,36 @@
+# 파이썬
+__pycache__/
+*.pyc
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+
+# 빌드 도구가 내려받는 것
+tools/ffmpeg/
+assets/*.icns
+
+# 프로그램이 만드는 것
+output/
+images/
+projects/
+*.sandart
+설정.ini
+
+# 화면 캡처·검사용(개발 중에만)
+_shots/
+_samples/
+_home/
+_sandart_selftest.json
+
+# 개발용 화면 캡처 도구(이 작업 환경 전용)
+_shoot.py
+_ui_e2e.py
+_t.py
+_t2.py
+_*.log
+_run_xvfb.sh
+_samples/
+_shots/
+_home*/
+docs/~*
