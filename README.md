@@ -117,7 +117,7 @@ cd Sandart
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python sandart_studio.pyw          # 실행 (macOS · Linux 모두)
-python -m pytest -q                # 검사 93개
+python -m pytest -q                # 검사 98개
 ```
 
 `.app` 만들기는 GitHub Actions(`.github/workflows/build-mac-dmg.yml`)가 맡습니다.
@@ -138,7 +138,7 @@ sandart/
   loras.py        추천 샌드아트 LoRA 카탈로그·내려받기
   manual.py       사용 설명서 창(6탭)
   ui.py           화면(Tkinter) + 템플릿·LoRA·글로 만들기 창
-tests/            검사 93개 (엔진·효과·자막·저장·연동·프롬프트·템플릿·설명서·MP4 렌더)
+tests/            검사 98개 (엔진·효과·자막·저장·연동·프롬프트·템플릿·LoRA·설명서·MP4 렌더)
 ```
 
 ## 💛 후원

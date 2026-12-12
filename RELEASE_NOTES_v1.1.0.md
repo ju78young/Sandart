@@ -82,7 +82,7 @@ v1.1.0 은 ① 실패 원인을 화면에 그대로 보여 주고 ② 모델을 
 `sandart/drawthings.py`(모델·LoRA 조회, 프리셋, 오류 안내) · `sandart/ui.py`(작업 모델 카드, 글로 만들기·템플릿·LoRA 창)
 · `sandart/prompts.py`·`sandart/templates.py`·`sandart/loras.py`·`sandart/manual.py`(새로 추가)
 · `sandart/render.py`(모션·평준화) · `sandart/reveal.py`(모션) · `sandart/storyboard.py` · `sandart/config.py`
-· `tests/`(43 → 93개)
+· `tests/`(43 → 98개)
 
 ## 설치
 
