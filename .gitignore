@@ -34,3 +34,9 @@ _samples/
 _shots/
 _home*/
 docs/~*
+_shoot*.py
+_hold/
+_spec_test/
+build_linux/
+dist_linux/
+_pyi.log
