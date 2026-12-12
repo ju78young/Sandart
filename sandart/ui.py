@@ -15,7 +15,7 @@ import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, font as tkfont, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageTk
 
@@ -305,7 +305,12 @@ class App:
 
         # 2 ── 사진 → 모래 그림
         c2 = self._card(sf.inner, "2 · 사진 → 모래 그림", "사진을 윤곽선부터 드러나는 모래 그림으로 바꿉니다.")
-        ttk.Button(c2, text="📷 사진 열기", style="TButton", command=self.open_image).pack(fill="x")
+        rowb = ttk.Frame(c2, style="Card.TFrame")
+        rowb.pack(fill="x")
+        ttk.Button(rowb, text="📷 사진 열기", style="TButton", command=self.open_image).pack(
+            side="left", fill="x", expand=True)
+        ttk.Button(rowb, text="✍ 글로 만들기", style="TButton", command=self.make_from_text).pack(
+            side="left", padx=(6, 0))
         self.img_label = ttk.Label(c2, text="아직 고른 사진이 없습니다", style="CardMuted.TLabel",
                                    wraplength=272, justify="left")
         self.img_label.pack(anchor="w", pady=(6, 8))
@@ -334,11 +339,6 @@ class App:
         self.make_note = ttk.Label(c2, text="사진을 고르면 이 자리에 진행 상황이 보입니다",
                                    style="CardMuted.TLabel", wraplength=272, justify="left")
         self.make_note.pack(anchor="w", pady=(6, 0))
-
-        self.order_hint_left = ttk.Label(
-            sf.inner, style="Muted.TLabel", wraplength=290, justify="left",
-            text="순서: ① 사진 → ② 만들기 → ③ 장면에 넣기 → ④ 영상")
-        self.order_hint_left.pack(fill="x", padx=14, pady=(2, 10))
 
     # ------------------------------------------------------- 가운데 칸
     def _middle(self, parent: ttk.Frame) -> None:
@@ -636,6 +636,55 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
+    def make_from_text(self) -> None:
+        """글 설명만으로 모래 그림 만들기(Draw Things txt2img)."""
+        if self.busy:
+            return
+        if self.mode_var.get() != "ai":
+            self.mode_var.set("ai")
+        text = simpledialog.askstring(
+            "글로 만들기 (Draw Things)",
+            "어떤 모래 그림을 만들까요?\n(예: 모래로 그린 바닷가 노을과 갈매기)",
+            parent=self.root)
+        if not text or not text.strip():
+            return
+        self.busy = True
+        self.make_bar.pack(fill="x", pady=(6, 0))
+        self.make_bar.configure(value=5)
+        self.make_note.configure(text="Draw Things 에 그림을 부탁하는 중… (모델에 따라 1~3분)")
+        preset_key = self._selected_preset_key()
+        size = RATIOS.get(self.project.ratio, RATIOS[DEFAULT_RATIO])
+
+        def work():
+            try:
+                ok, msg = self.client.health()
+                if not ok:
+                    self.queue.put(("error", "Draw Things 가 켜져 있지 않습니다.\n\n"
+                                             "Draw Things → 설정 → HTTP API Server 를 켜고 다시 시도해 주세요.\n"
+                                             "사진으로는 [✨ 모래 그림 만들기] 의 '자체 변환'을 쓰면 됩니다."))
+                    self.busy = False
+                    return
+                p = se.preset(preset_key)
+                w, h = (768, 1344) if self.project.ratio == "9:16" else (1344, 768)
+                prompt = f"{p['prompt']}, {text.strip()}"
+                img = self.client.txt2img(
+                    prompt, p["negative"], width=w, height=h,
+                    steps=self.settings.get_int("drawthings", "steps", 24),
+                    cfg_scale=self.settings.get_float("drawthings", "cfg", 5.5))
+                self.queue.put(("mkprogress", 80))
+                layers = se.analyze(img, size, "landscape" if preset_key != "portrait" else "portrait")
+                final = self._match_canvas(layers.image(outline=0.55, tone_amt=0.75, bloom=0.2), size)
+                path = self._save_sand(final)
+                self.queue.put(("sand_done", (path, "", False)))
+            except DrawThingsError as e:
+                self.queue.put(("error", f"Draw Things 로 만들지 못했습니다.\n{e}"))
+            except Exception as e:
+                self.queue.put(("error", f"글로 그림을 만들지 못했습니다.\n{e}"))
+            finally:
+                self.busy = False
+
+        threading.Thread(target=work, daemon=True).start()
+
     def _match_canvas(self, img: Image.Image, size: tuple[int, int]) -> Image.Image:
         return se.cover_crop(img, size)
 
@@ -659,10 +708,11 @@ class App:
             images["final"] = final
         if outline is not None:
             images["outline"] = outline
-        try:
-            images["source"] = Image.open(src).convert("RGB")
-        except Exception:
-            pass
+        if src:
+            try:
+                images["source"] = Image.open(src).convert("RGB")
+            except Exception:
+                pass
         if images:
             self._set_preview_images(images)
         self.mode_preview.set("compare" if "outline" in images else "final")
